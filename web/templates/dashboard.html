@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🔒 Smart Security Camera</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{background:#0f172a;color:#e2e8f0;font-family:'Segoe UI',sans-serif}
+    header{background:#1e293b;padding:1rem 2rem;border-bottom:1px solid #334155;display:flex;justify-content:space-between;align-items:center}
+    header h1{font-size:1.2rem;color:#38bdf8}
+    #clock{font-size:0.9rem;color:#64748b}
+    .grid{display:grid;grid-template-columns:2fr 1fr;gap:1.5rem;padding:1.5rem;max-width:1400px;margin:0 auto}
+    @media(max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:1.25rem}
+    .card h2{font-size:0.85rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em;margin-bottom:1rem}
+    #live-feed{width:100%;border-radius:8px;aspect-ratio:16/9;object-fit:cover;background:#0f172a}
+    .status-row{display:flex;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap}
+    .badge{padding:4px 12px;border-radius:999px;font-size:0.8rem;font-weight:600}
+    .badge.ok{background:#064e3b;color:#34d399}
+    .badge.alert{background:#4c1d1d;color:#f87171;animation:pulse 1s infinite}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+    .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:1rem}
+    .stat{background:#0f172a;border-radius:8px;padding:0.75rem;text-align:center}
+    .stat .val{font-size:1.6rem;font-weight:700;color:#38bdf8}
+    .stat .lbl{font-size:0.75rem;color:#64748b;margin-top:2px}
+    .event-list{max-height:280px;overflow-y:auto}
+    .event{padding:0.5rem 0;border-bottom:1px solid #1e293b;font-size:0.83rem;display:flex;gap:8px;align-items:flex-start}
+    .event:last-child{border:none}
+    .event .time{color:#475569;flex-shrink:0;font-size:0.75rem;margin-top:2px}
+    .event .msg{color:#cbd5e1}
+    .faces-list{display:flex;flex-direction:column;gap:0.5rem}
+    .face-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px}
+    .face-item.known{background:#064e3b}
+    .face-item.unknown{background:#4c1d1d}
+    .face-item span{font-size:0.875rem}
+  </style>
+</head>
+<body>
+<header>
+  <h1>🔒 Smart Security Camera</h1>
+  <span id="clock">--:--:--</span>
+</header>
+
+<div class="grid">
+  <!-- Sol: Canlı görüntü -->
+  <div>
+    <div class="card" style="margin-bottom:1rem">
+      <div class="status-row">
+        <span class="badge ok" id="system-badge">✅ Sistem Aktif</span>
+        <span class="badge ok" id="motion-badge">🟢 Hareket Yok</span>
+      </div>
+      <img id="live-feed" src="/video_feed" alt="Canlı Görüntü"/>
+    </div>
+
+    <!-- Yüzler -->
+    <div class="card">
+      <h2>👤 Tespit Edilen Yüzler</h2>
+      <div class="faces-list" id="faces-list">
+        <p style="color:#475569;font-size:0.85rem">Henüz yüz tespit edilmedi</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sağ: Stats + Olaylar -->
+  <div>
+    <div class="card" style="margin-bottom:1rem">
+      <h2>📊 İstatistikler</h2>
+      <div class="stat-grid">
+        <div class="stat"><div class="val" id="stat-motion">0</div><div class="lbl">Hareket</div></div>
+        <div class="stat"><div class="val" id="stat-faces">0</div><div class="lbl">Yüz</div></div>
+        <div class="stat"><div class="val" id="stat-unknown">0</div><div class="lbl">Tanınmayan</div></div>
+        <div class="stat"><div class="val" id="stat-uptime">0dk</div><div class="lbl">Çalışma</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>📋 Son Olaylar</h2>
+      <div class="event-list" id="event-list">
+        <p style="color:#475569;font-size:0.85rem">Henüz olay yok</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function updateClock(){
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('tr-TR');
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+async function fetchStatus(){
+  try{
+    const r = await fetch('/api/status');
+    const d = await r.json();
+
+    // Hareket badge
+    const mb = document.getElementById('motion-badge');
+    if(d.motion){
+      mb.textContent='🔴 HAREKET!'; mb.className='badge alert';
+    } else {
+      mb.textContent='🟢 Hareket Yok'; mb.className='badge ok';
+    }
+
+    // İstatistikler
+    document.getElementById('stat-motion').textContent  = d.stats.total_motion;
+    document.getElementById('stat-faces').textContent   = d.stats.total_faces;
+    document.getElementById('stat-unknown').textContent = d.stats.unknown_faces;
+    const mins = Math.floor((Date.now() - new Date(d.stats.uptime_start)) / 60000);
+    document.getElementById('stat-uptime').textContent  = mins + 'dk';
+
+    // Yüzler
+    const fl = document.getElementById('faces-list');
+    if(d.faces && d.faces.length){
+      fl.innerHTML = d.faces.map(f => `
+        <div class="face-item ${f.known ? 'known' : 'unknown'}">
+          <span>${f.known ? '✅' : '⚠️'}</span>
+          <span>${f.name}</span>
+        </div>`).join('');
+    } else {
+      fl.innerHTML = '<p style="color:#475569;font-size:0.85rem">Yüz tespit edilmedi</p>';
+    }
+  } catch(e){}
+}
+
+async function fetchEvents(){
+  try{
+    const r = await fetch('/api/events');
+    const events = await r.json();
+    const el = document.getElementById('event-list');
+    if(!events.length){ el.innerHTML='<p style="color:#475569;font-size:0.85rem">Henüz olay yok</p>'; return; }
+    el.innerHTML = events.reverse().slice(0,30).map(e => `
+      <div class="event">
+        <span class="time">${e.time}</span>
+        <span class="msg">${e.message}</span>
+      </div>`).join('');
+  } catch(e){}
+}
+
+setInterval(fetchStatus, 1500);
+setInterval(fetchEvents, 5000);
+fetchStatus();
+fetchEvents();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+[Unit]
+Description=Smart Security Camera
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /home/pi/smart-security-cam/main.py
+WorkingDirectory=/home/pi/smart-security-cam
+Restart=always
+RestartSec=5
+User=pi
+Environment=TELEGRAM_TOKEN=your_token
+Environment=TELEGRAM_CHAT_ID=your_chat_id
+Environment=EMAIL_FROM=your@gmail.com
+Environment=EMAIL_PASSWORD=your_app_password
+Environment=EMAIL_TO=alert@email.com
+
+[Install]
+WantedBy=multi-user.target
